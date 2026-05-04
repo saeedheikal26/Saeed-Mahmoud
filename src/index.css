@@ -1,0 +1,40 @@
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Arabic:wght@400;500;600;700;900&display=swap');
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-arabic: "Noto Sans Arabic", "Inter", sans-serif;
+  
+  /* Kabbani Red Theme Colors */
+  --color-primary: #E31E24; /* Kabbani Red */
+  --color-primary-hover: #C1191F;
+  --color-sidebar: #1A1A1A; 
+  --color-surface: #FDFDFD;
+}
+
+body {
+  @apply font-sans bg-surface text-slate-800;
+}
+
+[lang="ar"] body {
+  @apply font-arabic;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1; /* slate-300 */
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #64748b; /* slate-500 */
+}

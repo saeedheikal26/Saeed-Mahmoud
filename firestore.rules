@@ -1,0 +1,95 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      // NOTE: get() lookups are billed but necessary for role-based access control here.
+      // In a high-traffic app, custom claims are preferred.
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isHR() {
+      return isSignedIn() && getUserData().role == 'hr';
+    }
+
+    function isManager() {
+      return isSignedIn() && getUserData().role == 'manager';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Users ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isHR());
+      allow list: if isHR();
+      allow create: if isSignedIn() && request.auth.uid == userId && (
+        incoming().keys().hasAll(['name', 'email', 'role']) &&
+        incoming().role in ['manager', 'hr'] &&
+        incoming().email == request.auth.token.email
+      );
+      allow update: if isHR() || (isSignedIn() && request.auth.uid == userId && incoming().role == existing().role);
+    }
+
+    // --- Penalties ---
+    function isValidPenalty(data) {
+      return data.employeeName is string && data.employeeName.size() > 0 && data.employeeName.size() <= 200 &&
+             data.workLocation is string && data.workLocation.size() > 0 &&
+             data.type in ['administrative', 'warning', 'final_warning'] &&
+             data.value is string && data.value.size() > 0 &&
+             data.reason is string && data.reason.size() > 0 &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             data.submittedBy == request.auth.uid;
+    }
+
+    match /penalties/{penaltyId} {
+      // Identity-bound list: Managers can only list their own, HR can list all.
+      // Strict rule enforcement: list query MUST filter by submittedBy if manager.
+      allow list: if isSignedIn() && (isHR() || (resource.data.submittedBy == request.auth.uid));
+      allow get: if isSignedIn() && (isHR() || existing().submittedBy == request.auth.uid);
+      
+      allow create: if (isManager() || isHR()) && 
+                    isValidPenalty(incoming()) && 
+                    incoming().status == 'pending' &&
+                    incoming().createdAt == request.time &&
+                    incoming().updatedAt == request.time &&
+                    isValidId(penaltyId);
+
+      allow update: if isSignedIn() && (
+        // HR Action: Approve/Reject
+        (isHR() && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'hrComments', 'updatedAt']) &&
+         incoming().status in ['approved', 'rejected'] &&
+         incoming().updatedAt == request.time)
+      );
+      
+      allow delete: if false; // Retention
+    }
+
+    // --- Audit Logs ---
+    match /auditLogs/{logId} {
+      allow read: if isHR();
+      allow create: if isHR() && 
+                    incoming().timestamp == request.time &&
+                    incoming().performedBy == request.auth.uid;
+    }
+  }
+}

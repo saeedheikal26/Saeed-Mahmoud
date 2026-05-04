@@ -1,0 +1,100 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isHR() {
+      return isSignedIn() && getUserData().role == 'hr';
+    }
+
+    function isManager() {
+      return isSignedIn() && getUserData().role == 'manager';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Users ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isHR());
+      allow list: if isHR();
+      allow create: if isSignedIn() && request.auth.uid == userId && (
+        // Only allow self-registration as manager by default if no user exists
+        // Or bootstrapping - for simplicity in this demo, allow self-creation
+        incoming().keys().hasAll(['name', 'email', 'role']) &&
+        incoming().role in ['manager', 'hr'] &&
+        incoming().email == request.auth.token.email
+      );
+      allow update: if isHR() || (isSignedIn() && request.auth.uid == userId && incoming().role == existing().role);
+    }
+
+    // --- Penalties ---
+    function isValidPenalty(data) {
+      return data.employeeName is string && data.employeeName.size() > 0 && data.employeeName.size() <= 200 &&
+             data.workLocation is string && data.workLocation.size() > 0 &&
+             data.type in ['administrative', 'warning', 'final_warning'] &&
+             data.value is string && data.value.size() > 0 &&
+             data.reason is string && data.reason.size() > 0 &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             data.submittedBy == request.auth.uid &&
+             data.createdAt == request.time &&
+             data.updatedAt == request.time;
+    }
+
+    match /penalties/{penaltyId} {
+      allow get: if isSignedIn() && (isHR() || existing().submittedBy == request.auth.uid);
+      allow list: if isSignedIn() && (isHR() || (request.query.limit <= 100 && resource.data.submittedBy == request.auth.uid));
+      
+      allow create: if isManager() && 
+                    isValidPenalty(incoming()) && 
+                    incoming().status == 'pending' &&
+                    isValidId(penaltyId);
+
+      allow update: if isSignedIn() && (
+        // HR Action: Approve/Reject
+        (isHR() && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'hrComments', 'updatedAt']) &&
+         incoming().status in ['approved', 'rejected'] &&
+         incoming().updatedAt == request.time) ||
+        // Manager Action: Not usually allowed to edit once submitted, but maybe if pending?
+        // For now, only HR can update status.
+        false
+      );
+      
+      allow delete: if false; // Retention policy
+    }
+
+    // --- Audit Logs ---
+    match /auditLogs/{logId} {
+      allow read: if isHR();
+      allow create: if isSignedIn() && 
+                    incoming().timestamp == request.time &&
+                    incoming().performedBy == request.auth.uid;
+    }
+  }
+}

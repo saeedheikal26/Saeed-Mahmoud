@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Represents a manager or HR staff member.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Full name of the user" },
+        "email": { "type": "string", "format": "email", "description": "Email address" },
+        "role": { "type": "string", "enum": ["manager", "hr"], "description": "User role" },
+        "department": { "type": "string", "description": "User's department" }
+      },
+      "required": ["name", "email", "role"]
+    },
+    "Penalty": {
+      "title": "Penalty Request",
+      "description": "A request for an employee penalty submitted by a manager.",
+      "type": "object",
+      "properties": {
+        "employeeName": { "type": "string", "description": "Name of the employee being penalized" },
+        "employeeId": { "type": "string", "description": "ID of the employee" },
+        "department": { "type": "string", "description": "Department of the employee" },
+        "workLocation": { "type": "string", "description": "Work location or branch" },
+        "type": { "type": "string", "enum": ["administrative", "warning", "final_warning"], "description": "Type of penalty" },
+        "value": { "type": "string", "description": "Numeric value or description of the penalty" },
+        "reason": { "type": "string", "description": "Detailed reason for the penalty" },
+        "date": { "type": "string", "format": "date-time", "description": "Date of the incident/penalty" },
+        "submittedBy": { "type": "string", "description": "UID of the manager who submitted the request" },
+        "submittedByName": { "type": "string", "description": "Name of the manager who submitted the request" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "description": "Current status of the request" },
+        "hrComments": { "type": "string", "description": "Optional comments from HR" },
+        "attachmentUrl": { "type": "string", "description": "URL to an optional attachment" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the request was created" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "When the request was last updated" }
+      },
+      "required": ["employeeName", "workLocation", "type", "value", "reason", "date", "submittedBy", "submittedByName", "status", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Records of actions taken within the system.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "description": "Action performed (e.g., 'approve_penalty', 'reject_penalty')" },
+        "performedBy": { "type": "string", "description": "UID of the user who performed the action" },
+        "performedByName": { "type": "string", "description": "Name of the user who performed the action" },
+        "penaltyId": { "type": "string", "description": "ID of the penalty request affected" },
+        "timestamp": { "type": "string", "format": "date-time", "description": "When the action occurred" },
+        "comments": { "type": "string", "description": "HR comments at the time of action" }
+      },
+      "required": ["action", "performedBy", "performedByName", "penaltyId", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Profiles for managers and HR members."
+    },
+    "/penalties/{penaltyId}": {
+      "schema": "Penalty",
+      "description": "Penalty requests collection."
+    },
+    "/auditLogs/{logId}": {
+      "schema": "AuditLog",
+      "description": "System audit logs."
+    }
+  }
+}
